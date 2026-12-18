@@ -7,22 +7,37 @@ const userModel = require('../models/userModel');
 exports.dashboard = async (req, res) => {
   try {
     const statusFilter = (req.query.status || '').toUpperCase();
-    const [documents, courses, semesters, stats, users] = await Promise.all([
+    const roleFilter = (req.query.role || '').toUpperCase();
+    const [documents, courses, semesters, stats, users, roles, systemLogs, loginLogs, modHistory] = await Promise.all([
       documentModel.getAllDocumentsForAdmin(statusFilter),
-      courseModel.getAllCourses(),
+      courseModel.getAllCoursesForAdmin(),
       courseModel.getAllSemesters(),
       documentModel.getSystemStats(),
-      userModel.getAllUsersForAdmin()
+      userModel.getAllUsersForAdmin(),
+      userModel.getAllRoles(),
+      userModel.getSystemLogs(40),
+      userModel.getLoginLogs(40),
+      documentModel.getModerationHistory(30)
     ]);
 
+    const filteredUsers = roleFilter && ['ADMIN', 'MODERATOR', 'STUDENT'].includes(roleFilter)
+      ? users.filter((u) => u.ma_vai_tro === roleFilter)
+      : users;
+
     res.render('admin/dashboard', {
-      title: 'Quản trị & Kiểm duyệt Học liệu - UED DocShare',
+      title: 'Trung tâm Quản trị Hệ thống (ADMIN) - UED DocShare',
       documents,
       courses,
       semesters,
       stats,
-      users,
-      statusFilter
+      users: filteredUsers,
+      allUsersCount: users.length,
+      roles,
+      systemLogs,
+      loginLogs,
+      modHistory,
+      statusFilter,
+      roleFilter
     });
   } catch (err) {
     console.error(err);
@@ -37,7 +52,7 @@ exports.moderate = async (req, res) => {
   try {
     if (!['APPROVED', 'REJECTED', 'HIDDEN'].includes(hanh_dong)) {
       req.session.flashError = 'Hành động kiểm duyệt không hợp lệ.';
-      return res.redirect('/admin');
+      return res.redirect('/admin#docs');
     }
 
     await documentModel.moderateDocument({
@@ -47,17 +62,26 @@ exports.moderate = async (req, res) => {
       ghi_chu_ly_do
     });
 
+    await userModel.logSystemAction({
+      id_tai_khoan: req.session.user.id_tai_khoan,
+      ma_module: 'DOCUMENT',
+      hanh_dong: `ADMIN_${hanh_dong}`,
+      doi_tuong_tac_dong: `TaiLieu#${id}`,
+      chi_tiet: ghi_chu_ly_do || `Admin chuyển trạng thái tài liệu #${id} sang ${hanh_dong}`,
+      ip: req.ip
+    });
+
     const msgMap = {
       APPROVED: 'Đã duyệt xuất bản tài liệu thành công!',
       REJECTED: 'Đã từ chối tài liệu.',
       HIDDEN: 'Đã ẩn tài liệu khỏi danh sách công khai.'
     };
     req.session.flashSuccess = msgMap[hanh_dong];
-    res.redirect('/admin');
+    res.redirect('/admin#docs');
   } catch (err) {
     console.error(err);
     req.session.flashError = 'Lỗi khi kiểm duyệt tài liệu: ' + err.message;
-    res.redirect('/admin');
+    res.redirect('/admin#docs');
   }
 };
 
@@ -71,13 +95,21 @@ exports.deleteDocument = async (req, res) => {
       if (fs.existsSync(filePath)) {
         fs.unlinkSync(filePath);
       }
+      await userModel.logSystemAction({
+        id_tai_khoan: req.session.user.id_tai_khoan,
+        ma_module: 'DOCUMENT',
+        hanh_dong: 'DELETE_PERMANENT',
+        doi_tuong_tac_dong: `TaiLieu#${id}`,
+        chi_tiet: `Xóa vĩnh viễn tài liệu "${doc.tieu_de}" (${doc.ma_hoc_phan})`,
+        ip: req.ip
+      });
     }
     req.session.flashSuccess = 'Đã xóa vĩnh viễn tài liệu khỏi hệ thống.';
-    res.redirect('/admin');
+    res.redirect('/admin#docs');
   } catch (err) {
     console.error(err);
     req.session.flashError = 'Không thể xóa tài liệu: ' + err.message;
-    res.redirect('/admin');
+    res.redirect('/admin#docs');
   }
 };
 
@@ -86,18 +118,77 @@ exports.createCourse = async (req, res) => {
   try {
     if (!ma_hoc_phan || !ten_hoc_phan) {
       req.session.flashError = 'Vui lòng nhập Mã học phần và Tên học phần.';
-      return res.redirect('/admin');
+      return res.redirect('/admin#courses');
     }
-    await courseModel.createCourse({ id_hoc_ky, ma_hoc_phan, ten_hoc_phan, so_tin_chi, mo_ta });
+    const newId = await courseModel.createCourse({ id_hoc_ky, ma_hoc_phan, ten_hoc_phan, so_tin_chi, mo_ta });
+    await userModel.logSystemAction({
+      id_tai_khoan: req.session.user.id_tai_khoan,
+      ma_module: 'COURSE',
+      hanh_dong: 'CREATE_COURSE',
+      doi_tuong_tac_dong: ma_hoc_phan.trim().toUpperCase(),
+      chi_tiet: `Thêm học phần #${newId}: ${ma_hoc_phan.trim().toUpperCase()} - ${ten_hoc_phan.trim()}`,
+      ip: req.ip
+    });
     req.session.flashSuccess = `Đã thêm học phần ${ma_hoc_phan.toUpperCase()} - ${ten_hoc_phan}!`;
-    res.redirect('/admin');
+    res.redirect('/admin#courses');
   } catch (err) {
     console.error(err);
     req.session.flashError =
       err.code === 'ER_DUP_ENTRY'
         ? 'Mã học phần này đã tồn tại.'
         : 'Lỗi thêm học phần: ' + err.message;
-    res.redirect('/admin');
+    res.redirect('/admin#courses');
+  }
+};
+
+exports.updateCourse = async (req, res) => {
+  const id = Number(req.params.id);
+  const { id_hoc_ky, ma_hoc_phan, ten_hoc_phan, so_tin_chi, mo_ta } = req.body;
+  try {
+    if (!ma_hoc_phan || !ten_hoc_phan) {
+      req.session.flashError = 'Mã học phần và Tên học phần không được để trống.';
+      return res.redirect('/admin#courses');
+    }
+    await courseModel.updateCourse(id, { id_hoc_ky, ma_hoc_phan, ten_hoc_phan, so_tin_chi, mo_ta });
+    await userModel.logSystemAction({
+      id_tai_khoan: req.session.user.id_tai_khoan,
+      ma_module: 'COURSE',
+      hanh_dong: 'UPDATE_COURSE',
+      doi_tuong_tac_dong: ma_hoc_phan.trim().toUpperCase(),
+      chi_tiet: `Cập nhật thông tin học phần #${id}: ${ma_hoc_phan.trim().toUpperCase()} - ${ten_hoc_phan.trim()}`,
+      ip: req.ip
+    });
+    req.session.flashSuccess = `Đã cập nhật học phần ${ma_hoc_phan.toUpperCase()}.`;
+    res.redirect('/admin#courses');
+  } catch (err) {
+    console.error(err);
+    req.session.flashError =
+      err.code === 'ER_DUP_ENTRY'
+        ? 'Mã học phần bị trùng với học phần khác.'
+        : 'Lỗi cập nhật học phần: ' + err.message;
+    res.redirect('/admin#courses');
+  }
+};
+
+exports.toggleCourseStatus = async (req, res) => {
+  const id = Number(req.params.id);
+  const nextStatus = Number(req.body.trang_thai) ? 1 : 0;
+  try {
+    await courseModel.toggleCourseStatus(id, nextStatus);
+    await userModel.logSystemAction({
+      id_tai_khoan: req.session.user.id_tai_khoan,
+      ma_module: 'COURSE',
+      hanh_dong: nextStatus ? 'ENABLE_COURSE' : 'DISABLE_COURSE',
+      doi_tuong_tac_dong: `HocPhan#${id}`,
+      chi_tiet: nextStatus ? `Kích hoạt lại học phần #${id}` : `Tạm ẩn học phần #${id}`,
+      ip: req.ip
+    });
+    req.session.flashSuccess = nextStatus ? 'Đã kích hoạt lại học phần.' : 'Đã tạm ẩn học phần khỏi danh mục công khai.';
+    res.redirect('/admin#courses');
+  } catch (err) {
+    console.error(err);
+    req.session.flashError = 'Lỗi cập nhật trạng thái học phần: ' + err.message;
+    res.redirect('/admin#courses');
   }
 };
 
@@ -105,10 +196,6 @@ exports.toggleUserStatus = async (req, res) => {
   const id = Number(req.params.id);
   const { trang_thai } = req.body;
   try {
-    if (req.session.user.ma_vai_tro !== 'ADMIN') {
-      req.session.flashError = 'Chỉ Quản trị viên (ADMIN) mới có quyền khóa/mở khóa tài khoản.';
-      return res.redirect('/admin#users');
-    }
     if (id === Number(req.session.user.id_tai_khoan)) {
       req.session.flashError = 'Không thể tự khóa tài khoản đang đăng nhập.';
       return res.redirect('/admin#users');
@@ -118,12 +205,52 @@ exports.toggleUserStatus = async (req, res) => {
       return res.redirect('/admin#users');
     }
     await userModel.updateUserStatus(id, trang_thai);
+    await userModel.logSystemAction({
+      id_tai_khoan: req.session.user.id_tai_khoan,
+      ma_module: 'USER',
+      hanh_dong: trang_thai === 'LOCKED' ? 'LOCK_USER' : 'UNLOCK_USER',
+      doi_tuong_tac_dong: `TaiKhoan#${id}`,
+      chi_tiet: trang_thai === 'LOCKED' ? `Khóa tài khoản #${id}` : `Mở khóa tài khoản #${id}`,
+      ip: req.ip
+    });
     req.session.flashSuccess =
       trang_thai === 'LOCKED' ? 'Đã khóa tài khoản thành viên.' : 'Đã mở khóa tài khoản thành viên.';
     res.redirect('/admin#users');
   } catch (err) {
     console.error(err);
     req.session.flashError = 'Lỗi cập nhật trạng thái tài khoản: ' + err.message;
+    res.redirect('/admin#users');
+  }
+};
+
+exports.updateUserRole = async (req, res) => {
+  const id = Number(req.params.id);
+  const id_vai_tro = Number(req.body.id_vai_tro);
+  try {
+    if (id === Number(req.session.user.id_tai_khoan)) {
+      req.session.flashError = 'Không thể tự thay đổi vai trò của tài khoản đang đăng nhập.';
+      return res.redirect('/admin#users');
+    }
+    const roles = await userModel.getAllRoles();
+    const targetRole = roles.find((r) => Number(r.id_vai_tro) === id_vai_tro);
+    if (!targetRole) {
+      req.session.flashError = 'Vai trò được chọn không hợp lệ.';
+      return res.redirect('/admin#users');
+    }
+    await userModel.updateUserRole(id, id_vai_tro);
+    await userModel.logSystemAction({
+      id_tai_khoan: req.session.user.id_tai_khoan,
+      ma_module: 'RBAC',
+      hanh_dong: 'CHANGE_ROLE',
+      doi_tuong_tac_dong: `TaiKhoan#${id}`,
+      chi_tiet: `Đổi vai trò tài khoản #${id} thành ${targetRole.ma_vai_tro} (${targetRole.ten_vai_tro})`,
+      ip: req.ip
+    });
+    req.session.flashSuccess = `Đã cập nhật vai trò tài khoản thành ${targetRole.ten_vai_tro} (${targetRole.ma_vai_tro}).`;
+    res.redirect('/admin#users');
+  } catch (err) {
+    console.error(err);
+    req.session.flashError = 'Lỗi phân quyền tài khoản: ' + err.message;
     res.redirect('/admin#users');
   }
 };

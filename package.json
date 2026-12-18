@@ -8,6 +8,7 @@
     "seed": "node seed-data.js"
   },
   "dependencies": {
+    "docx-preview": "^0.4.1",
     "dotenv": "^16.4.5",
     "ejs": "^3.1.10",
     "express": "^4.21.1",

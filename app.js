@@ -7,6 +7,7 @@ const db = require('./config/db');
 const { attachUserToViews } = require('./middlewares/authMiddleware');
 const authRoutes = require('./routes/authRoutes');
 const documentRoutes = require('./routes/documentRoutes');
+const moderatorRoutes = require('./routes/moderatorRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 
 const app = express();
@@ -20,6 +21,8 @@ app.set('views', path.join(__dirname, 'views'));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use('/vendor/pptx-preview', express.static(path.join(__dirname, 'node_modules', 'pptx-preview', 'dist')));
+app.use('/vendor/jszip', express.static(path.join(__dirname, 'node_modules', 'jszip', 'dist')));
+app.use('/vendor/docx-preview', express.static(path.join(__dirname, 'node_modules', 'docx-preview', 'dist')));
 app.use('/uploads', (req, res) => {
   res.status(403).send('Vui lòng xem hoặc tải tài liệu thông qua trang chi tiết của hệ thống.');
 });
@@ -43,6 +46,7 @@ app.use(attachUserToViews);
 // Định tuyến MVC
 app.use('/', authRoutes);
 app.use('/', documentRoutes);
+app.use('/moderator', moderatorRoutes);
 app.use('/admin', adminRoutes);
 
 // Xử lý lỗi upload Multer hoặc lỗi hệ thống

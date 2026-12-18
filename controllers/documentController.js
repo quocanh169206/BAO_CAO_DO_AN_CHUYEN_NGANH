@@ -3,6 +3,7 @@ const fs = require('fs');
 const courseModel = require('../models/courseModel');
 const documentModel = require('../models/documentModel');
 const { extractPptxOutline, sanitizePptxBuffer } = require('../utils/pptxExtractor');
+const { extractDocxContent } = require('../utils/docxExtractor');
 
 const UPLOADS_ROOT = path.resolve(__dirname, '..', 'public', 'uploads');
 
@@ -76,6 +77,20 @@ exports.index = async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).send('Lỗi truy vấn dữ liệu trang chủ: ' + err.message);
+  }
+};
+
+exports.statsDetailApi = async (req, res) => {
+  try {
+    const type = String(req.params.type || '').toLowerCase();
+    if (!['documents', 'courses', 'downloads', 'members'].includes(type)) {
+      return res.status(400).json({ ok: false, message: 'Loại thống kê không hợp lệ.' });
+    }
+    const data = await documentModel.getPublicStatsDetail(type);
+    return res.json({ ok: true, type, data });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ ok: false, message: 'Không thể tải số liệu thống kê chi tiết.' });
   }
 };
 
@@ -257,6 +272,33 @@ exports.pptxOutline = async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ ok: false, message: 'Không thể trích xuất nội dung slide từ tệp PPTX.' });
+  }
+};
+
+exports.docxContent = async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const doc = await documentModel.getDocumentById(id);
+    if (!doc) {
+      return res.status(404).json({ ok: false, message: 'Không tìm thấy tài liệu.' });
+    }
+    if (!documentModel.canViewDocument(doc, req.session.user)) {
+      return res.status(403).json({ ok: false, message: 'Bạn không có quyền truy cập tài liệu này.' });
+    }
+    if ((doc.dinh_dang_tep || '').toUpperCase() !== 'DOCX') {
+      return res.status(400).json({ ok: false, message: 'Tài liệu không phải định dạng DOCX.' });
+    }
+
+    const filePath = resolveDocumentFilePath(doc);
+    if (!filePath || !fs.existsSync(filePath)) {
+      return res.status(404).json({ ok: false, message: 'Tệp DOCX không tồn tại trên máy chủ.' });
+    }
+
+    const content = await extractDocxContent(filePath);
+    res.json({ ok: true, ...content });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ ok: false, message: 'Không thể trích xuất nội dung từ tệp Word DOCX.' });
   }
 };
 

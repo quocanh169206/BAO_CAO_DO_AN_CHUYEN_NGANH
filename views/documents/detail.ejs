@@ -82,12 +82,14 @@
       </div>
     </div>
 
-    <!-- Trình đọc tài liệu trực tuyến (PPTX / PDF / TXT) -->
+    <!-- Trình đọc tài liệu trực tuyến (PPTX / DOCX / PDF / TXT) -->
     <div class="card border-0 shadow-sm rounded-4 mb-4">
       <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <h5 class="fw-bold mb-0">
           <% if (extUpper === 'PPTX') { %>
             <i class="bi bi-easel-fill text-warning me-2"></i>Trình xem trực tiếp Slide PowerPoint (.PPTX)
+          <% } else if (extUpper === 'DOCX') { %>
+            <i class="bi bi-file-earmark-word-fill text-primary me-2"></i>Trình xem trực tiếp tài liệu Word (.DOCX)
           <% } else if (extUpper === 'PDF') { %>
             <i class="bi bi-file-earmark-pdf-fill text-danger me-2"></i>Xem trực tiếp tài liệu PDF
           <% } else if (extUpper === 'TXT') { %>
@@ -106,6 +108,19 @@
             <li class="nav-item" role="presentation">
               <button class="nav-link btn-sm py-1 px-3" id="tab-outline-btn" data-bs-toggle="tab" data-bs-target="#tab-outline" type="button" role="tab">
                 <i class="bi bi-list-ul me-1"></i>Nội dung chữ &amp; Ghi chú
+              </button>
+            </li>
+          </ul>
+        <% } else if (extUpper === 'DOCX' && fileExists) { %>
+          <ul class="nav nav-pills nav-sm" id="docxTabNav" role="tablist">
+            <li class="nav-item" role="presentation">
+              <button class="nav-link active btn-sm py-1 px-3" id="tab-docx-visual-btn" data-bs-toggle="tab" data-bs-target="#tab-docx-visual" type="button" role="tab">
+                <i class="bi bi-file-earmark-richtext me-1"></i>Xem Word trực quan
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="nav-link btn-sm py-1 px-3" id="tab-docx-text-btn" data-bs-toggle="tab" data-bs-target="#tab-docx-text" type="button" role="tab">
+                <i class="bi bi-text-paragraph me-1"></i>Nội dung chữ &amp; Tìm kiếm
               </button>
             </li>
           </ul>
@@ -171,6 +186,71 @@
               <div id="outlineContainer" class="vstack gap-3"></div>
             </div>
           </div>
+        <% } else if (extUpper === 'DOCX') { %>
+          <div class="tab-content">
+            <!-- Tab 1: Xem tài liệu Word trực quan (docx-preview) -->
+            <div class="tab-pane fade show active" id="tab-docx-visual" role="tabpanel">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 bg-light p-2 rounded-3">
+                <div class="d-flex align-items-center gap-2">
+                  <span id="docxPageInfo" class="badge bg-primary px-3 py-2">Đang tải...</span>
+                </div>
+
+                <div class="d-flex align-items-center gap-2">
+                  <div class="btn-group btn-group-sm" role="group" aria-label="Thu phóng tài liệu Word">
+                    <button type="button" id="btnDocxZoomOut" class="btn btn-outline-primary" title="Thu nhỏ" disabled>
+                      <i class="bi bi-zoom-out"></i>
+                    </button>
+                    <button type="button" id="btnDocxFit" class="btn btn-primary" title="Vừa chiều rộng khung xem" disabled>
+                      <span id="docxZoomLabel">Vừa khung</span>
+                    </button>
+                    <button type="button" id="btnDocxZoomIn" class="btn btn-outline-primary" title="Phóng to" disabled>
+                      <i class="bi bi-zoom-in"></i>
+                    </button>
+                  </div>
+                  <button type="button" id="btnFullscreenDocx" class="btn btn-outline-dark btn-sm" title="Toàn màn hình">
+                    <i class="bi bi-arrows-fullscreen"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div id="docxViewport" class="docx-stage-viewport">
+                <div id="docxLoading" class="text-center text-secondary py-5">
+                  <div class="spinner-border text-primary mb-2" role="status"></div>
+                  <div class="small">Đang tải và kết xuất tài liệu Word (.DOCX)...</div>
+                </div>
+                <div id="docxErrorBox" class="alert alert-warning m-2 d-none"></div>
+                <div id="docxStyleHost"></div>
+                <div id="docxScaleOuter" class="docx-scale-outer">
+                  <div id="docxScaleHost" class="docx-scale-host">
+                    <div id="docxContainer"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="form-text mt-2">
+                Mẹo: Dùng các nút thu phóng hoặc <strong>Toàn màn hình</strong> để đọc rõ hơn, hoặc chuyển sang tab <strong>Nội dung chữ &amp; Tìm kiếm</strong> để tìm từ khóa và sao chép văn bản.
+              </div>
+            </div>
+
+            <!-- Tab 2: Nội dung chữ, bảng biểu & tìm kiếm -->
+            <div class="tab-pane fade" id="tab-docx-text" role="tabpanel">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div class="input-group input-group-sm flex-grow-1" style="max-width: 420px;">
+                  <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                  <input type="text" id="docxTextSearch" class="form-control" placeholder="Tìm kiếm nội dung chữ trong tài liệu Word...">
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                  <span id="docxTextStats" class="small text-muted"></span>
+                  <button type="button" id="btnCopyDocxText" class="btn btn-outline-secondary btn-sm d-none">
+                    <i class="bi bi-clipboard me-1"></i>Sao chép chữ
+                  </button>
+                </div>
+              </div>
+              <div id="docxTextLoading" class="text-center text-muted py-4">
+                <div class="spinner-border spinner-border-sm me-2"></div>Đang trích xuất nội dung văn bản từ tệp Word...
+              </div>
+              <div id="docxTextContainer" class="docx-text-reader d-none"></div>
+            </div>
+          </div>
         <% } else if (extUpper === 'PDF') { %>
           <iframe src="/documents/<%= doc.id_tai_lieu %>/file#view=FitH" title="Xem trước PDF" class="w-100 border rounded-3 bg-light" style="height: 680px;"></iframe>
         <% } else if (extUpper === 'TXT') { %>
@@ -178,7 +258,11 @@
         <% } else { %>
           <div class="text-center py-4 text-muted">
             <i class="bi bi-file-earmark-arrow-down fs-1 d-block mb-2"></i>
-            <p class="mb-2">Định dạng <strong><%= doc.dinh_dang_tep %></strong> chưa hỗ trợ hiển thị trực tiếp trên trình duyệt.</p>
+            <% if (extUpper === 'DOC') { %>
+              <p class="mb-2">Định dạng Word cũ <strong>.DOC</strong> (97-2003) chưa hỗ trợ đọc trực tiếp trên trình duyệt. Hãy tải về máy hoặc lưu lại dưới dạng <strong>.DOCX</strong> để xem trực tuyến.</p>
+            <% } else { %>
+              <p class="mb-2">Định dạng <strong><%= doc.dinh_dang_tep %></strong> chưa hỗ trợ hiển thị trực tiếp trên trình duyệt.</p>
+            <% } %>
             <a href="/documents/<%= doc.id_tai_lieu %>/download" class="btn btn-primary btn-sm">
               <i class="bi bi-download me-1"></i>Tải tệp về máy để mở
             </a>
@@ -556,6 +640,320 @@
   });
 
   initPptxViewer();
+})();
+</script>
+<% } %>
+
+<% if (extUpper === 'DOCX' && fileExists) { %>
+<script src="/vendor/jszip/jszip.min.js"></script>
+<script src="/vendor/docx-preview/docx-preview.min.js"></script>
+<script>
+(function () {
+  const fileUrl = '/documents/<%= doc.id_tai_lieu %>/file';
+  const textUrl = '/documents/<%= doc.id_tai_lieu %>/docx-content';
+
+  const viewport = document.getElementById('docxViewport');
+  const scaleOuter = document.getElementById('docxScaleOuter');
+  const scaleHost = document.getElementById('docxScaleHost');
+  const styleHost = document.getElementById('docxStyleHost');
+  const container = document.getElementById('docxContainer');
+  const loadingEl = document.getElementById('docxLoading');
+  const errorEl = document.getElementById('docxErrorBox');
+  const pageInfo = document.getElementById('docxPageInfo');
+  const btnZoomOut = document.getElementById('btnDocxZoomOut');
+  const btnZoomIn = document.getElementById('btnDocxZoomIn');
+  const btnFit = document.getElementById('btnDocxFit');
+  const zoomLabel = document.getElementById('docxZoomLabel');
+  const btnFullscreen = document.getElementById('btnFullscreenDocx');
+
+  let zoomMode = 'fit';
+  let manualZoom = 1;
+  let naturalWidth = 794;
+  let naturalHeight = 0;
+  let rendered = false;
+  let scaleRaf = null;
+
+  function measureNaturalSize() {
+    const prevTransform = scaleHost.style.transform;
+    scaleHost.style.transform = 'none';
+    scaleOuter.style.width = '';
+    scaleOuter.style.height = '';
+
+    const pages = container.querySelectorAll('section.docx');
+    let maxW = 0;
+    pages.forEach((p) => {
+      if (p.offsetWidth > maxW) maxW = p.offsetWidth;
+    });
+    const wrapper = container.querySelector('.docx-wrapper');
+    naturalWidth = Math.max(320, maxW || (wrapper ? wrapper.scrollWidth : 794));
+    naturalHeight = Math.max(200, container.scrollHeight);
+
+    scaleHost.style.transform = prevTransform;
+  }
+
+  function applyDocxScale() {
+    if (!rendered || !viewport || !scaleHost || !scaleOuter) return;
+    const availWidth = Math.max(260, viewport.clientWidth - 32);
+    let scale;
+    if (zoomMode === 'fit') {
+      scale = Math.min(1, availWidth / naturalWidth);
+      zoomLabel.textContent = 'Vừa khung (' + Math.round(scale * 100) + '%)';
+      btnFit.classList.add('btn-primary');
+      btnFit.classList.remove('btn-outline-primary');
+    } else {
+      scale = manualZoom;
+      zoomLabel.textContent = Math.round(scale * 100) + '%';
+      btnFit.classList.remove('btn-primary');
+      btnFit.classList.add('btn-outline-primary');
+    }
+
+    scaleHost.style.width = naturalWidth + 'px';
+    scaleHost.style.transform = 'scale(' + scale + ')';
+    scaleOuter.style.width = Math.ceil(naturalWidth * scale) + 'px';
+    scaleOuter.style.height = Math.ceil(naturalHeight * scale) + 'px';
+  }
+
+  function scheduleDocxScale() {
+    if (!rendered) return;
+    if (scaleRaf) cancelAnimationFrame(scaleRaf);
+    scaleRaf = requestAnimationFrame(() => {
+      scaleRaf = null;
+      measureNaturalSize();
+      applyDocxScale();
+    });
+  }
+
+  async function initDocxViewer() {
+    try {
+      if (!window.docx || typeof window.docx.renderAsync !== 'function') {
+        throw new Error('Không thể tải thư viện đọc tài liệu Word.');
+      }
+      const resp = await fetch(fileUrl);
+      if (!resp.ok) {
+        throw new Error('Không thể tải dữ liệu tệp DOCX (HTTP ' + resp.status + ').');
+      }
+      const arrayBuffer = await resp.arrayBuffer();
+
+      container.innerHTML = '';
+      styleHost.innerHTML = '';
+
+      await window.docx.renderAsync(arrayBuffer, container, styleHost, {
+        className: 'docx',
+        inWrapper: true,
+        ignoreWidth: false,
+        ignoreHeight: false,
+        ignoreFonts: false,
+        breakPages: true,
+        renderHeaders: true,
+        renderFooters: true,
+        renderFootnotes: true,
+        renderEndnotes: true,
+        useBase64URL: true
+      });
+
+      const pages = container.querySelectorAll('section.docx');
+      const pageCount = pages.length;
+      pageInfo.textContent = pageCount > 0 ? (pageCount + ' trang') : 'Đã tải xong';
+
+      rendered = true;
+      loadingEl.classList.add('d-none');
+      btnZoomOut.disabled = false;
+      btnZoomIn.disabled = false;
+      btnFit.disabled = false;
+
+      measureNaturalSize();
+      applyDocxScale();
+      setTimeout(scheduleDocxScale, 250);
+    } catch (err) {
+      loadingEl.classList.add('d-none');
+      errorEl.classList.remove('d-none');
+      errorEl.innerHTML = '<strong>Không thể hiển thị trực quan tệp DOCX này:</strong> ' +
+        (err && err.message ? err.message : 'Lỗi định dạng') +
+        '. Bạn vẫn có thể xem nội dung ở tab <em>Nội dung chữ &amp; Tìm kiếm</em> hoặc tải tệp về máy.';
+      pageInfo.textContent = 'Không khả dụng';
+    }
+  }
+
+  btnZoomOut.addEventListener('click', () => {
+    if (!rendered) return;
+    if (zoomMode === 'fit') {
+      const availWidth = Math.max(260, viewport.clientWidth - 32);
+      manualZoom = Math.min(1, availWidth / naturalWidth);
+    }
+    zoomMode = 'manual';
+    manualZoom = Math.max(0.5, Math.round((manualZoom - 0.15) * 100) / 100);
+    applyDocxScale();
+  });
+
+  btnZoomIn.addEventListener('click', () => {
+    if (!rendered) return;
+    if (zoomMode === 'fit') {
+      const availWidth = Math.max(260, viewport.clientWidth - 32);
+      manualZoom = Math.min(1, availWidth / naturalWidth);
+    }
+    zoomMode = 'manual';
+    manualZoom = Math.min(2.0, Math.round((manualZoom + 0.15) * 100) / 100);
+    applyDocxScale();
+  });
+
+  btnFit.addEventListener('click', () => {
+    if (!rendered) return;
+    zoomMode = 'fit';
+    applyDocxScale();
+  });
+
+  btnFullscreen.addEventListener('click', () => {
+    if (!document.fullscreenElement) {
+      viewport.requestFullscreen && viewport.requestFullscreen();
+    } else {
+      document.exitFullscreen && document.exitFullscreen();
+    }
+  });
+
+  if (window.ResizeObserver) {
+    new ResizeObserver(scheduleDocxScale).observe(viewport);
+  }
+  window.addEventListener('resize', scheduleDocxScale);
+  document.addEventListener('fullscreenchange', () => setTimeout(scheduleDocxScale, 80));
+
+  // Tab 2: Trích xuất nội dung chữ & tìm kiếm
+  let textLoaded = false;
+  let docxBlocks = [];
+  const textTabBtn = document.getElementById('tab-docx-text-btn');
+  const textLoading = document.getElementById('docxTextLoading');
+  const textContainer = document.getElementById('docxTextContainer');
+  const textSearch = document.getElementById('docxTextSearch');
+  const textStats = document.getElementById('docxTextStats');
+  const btnCopyText = document.getElementById('btnCopyDocxText');
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function escapeRegExp(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function highlightText(raw, query) {
+    const text = String(raw || '');
+    if (!query) return escapeHtml(text).replace(/\n/g, '<br>');
+    const re = new RegExp(escapeRegExp(query), 'gi');
+    let out = '';
+    let lastIndex = 0;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      if (m.index > lastIndex) {
+        out += escapeHtml(text.slice(lastIndex, m.index)).replace(/\n/g, '<br>');
+      }
+      out += '<mark>' + escapeHtml(m[0]).replace(/\n/g, '<br>') + '</mark>';
+      lastIndex = re.lastIndex;
+      if (m[0].length === 0) break;
+    }
+    if (lastIndex < text.length) {
+      out += escapeHtml(text.slice(lastIndex)).replace(/\n/g, '<br>');
+    }
+    return out;
+  }
+
+  function renderDocxText(keyword) {
+    const q = (keyword || '').trim();
+    const qLower = q.toLowerCase();
+
+    const filtered = !qLower
+      ? docxBlocks
+      : docxBlocks.filter((b) => {
+          if (b.type === 'table') {
+            return b.rows.some((row) => row.some((cell) => cell.toLowerCase().includes(qLower)));
+          }
+          return (b.text || '').toLowerCase().includes(qLower);
+        });
+
+    if (filtered.length === 0) {
+      textContainer.innerHTML = '<div class="text-muted small text-center py-3">Không tìm thấy đoạn văn bản nào khớp từ khóa.</div>';
+      return;
+    }
+
+    textContainer.innerHTML = filtered.map((b) => {
+      if (b.type === 'heading') {
+        const tag = b.level <= 1 ? 'h5' : 'h6';
+        const cls = b.level <= 1 ? 'fw-bold text-primary mt-3 mb-2 border-bottom pb-1' : 'fw-bold text-dark mt-3 mb-2';
+        return '<' + tag + ' class="' + cls + '">' + highlightText(b.text, q) + '</' + tag + '>';
+      }
+      if (b.type === 'list-item') {
+        return '<div class="ps-3 mb-1 small">&bull; ' + highlightText(b.text, q) + '</div>';
+      }
+      if (b.type === 'table') {
+        const rowsHtml = b.rows.map((row, rowIdx) => {
+          const cellTag = rowIdx === 0 ? 'th' : 'td';
+          const cells = row.map((c) => '<' + cellTag + '>' + highlightText(c, q) + '</' + cellTag + '>').join('');
+          return '<tr>' + cells + '</tr>';
+        }).join('');
+        return '<div class="table-responsive my-3"><table class="table table-bordered table-sm small align-middle mb-0"><tbody>' + rowsHtml + '</tbody></table></div>';
+      }
+      return '<p class="mb-2 small">' + highlightText(b.text, q) + '</p>';
+    }).join('');
+  }
+
+  textTabBtn.addEventListener('shown.bs.tab', async () => {
+    if (textLoaded) return;
+    try {
+      const resp = await fetch(textUrl);
+      const data = await resp.json();
+      textLoading.classList.add('d-none');
+      textContainer.classList.remove('d-none');
+
+      if (!data.ok) {
+        textContainer.innerHTML = '<div class="alert alert-danger small mb-0">' + escapeHtml(data.message || 'Lỗi trích xuất nội dung') + '</div>';
+        return;
+      }
+
+      docxBlocks = data.blocks || [];
+      textLoaded = true;
+      if (data.stats) {
+        const parts = [];
+        if (data.stats.paragraphCount) parts.push(data.stats.paragraphCount + ' đoạn');
+        if (data.stats.tableCount) parts.push(data.stats.tableCount + ' bảng');
+        if (data.stats.wordCount) parts.push(data.stats.wordCount.toLocaleString('vi-VN') + ' từ');
+        textStats.textContent = parts.join(' · ');
+      }
+      if (docxBlocks.length > 0) {
+        btnCopyText.classList.remove('d-none');
+      }
+      renderDocxText('');
+    } catch (e) {
+      textLoading.classList.add('d-none');
+      textContainer.classList.remove('d-none');
+      textContainer.innerHTML = '<div class="alert alert-danger small mb-0">Không thể tải nội dung chữ của tài liệu Word.</div>';
+    }
+  });
+
+  textSearch.addEventListener('input', (e) => {
+    if (textLoaded) renderDocxText(e.target.value);
+  });
+
+  btnCopyText.addEventListener('click', async () => {
+    if (!docxBlocks.length) return;
+    const plain = docxBlocks.map((b) => {
+      if (b.type === 'table') {
+        return b.rows.map((r) => r.join('\t')).join('\n');
+      }
+      return b.text;
+    }).join('\n\n');
+    try {
+      await navigator.clipboard.writeText(plain);
+      const orig = btnCopyText.innerHTML;
+      btnCopyText.innerHTML = '<i class="bi bi-check2 me-1"></i>Đã sao chép';
+      setTimeout(() => { btnCopyText.innerHTML = orig; }, 1800);
+    } catch (e) {
+      // Bỏ qua nếu trình duyệt chặn clipboard
+    }
+  });
+
+  initDocxViewer();
 })();
 </script>
 <% } %>

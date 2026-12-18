@@ -121,7 +121,7 @@ async function resetLoginFailures(id_tai_khoan) {
 
 async function getAllUsersForAdmin() {
   const [rows] = await db.query(
-    `SELECT tk.id_tai_khoan, tk.email, tk.trang_thai, tk.ngay_tao,
+    `SELECT tk.id_tai_khoan, tk.id_vai_tro, tk.email, tk.trang_thai, tk.ngay_tao,
             vt.ma_vai_tro, vt.ten_vai_tro,
             hs.ma_sinh_vien, hs.ho_ten, hs.lop_sinh_hoat, hs.khoa_hoc, hs.chuyen_nganh,
             (SELECT COUNT(*) FROM TB_TAI_LIEU tl WHERE tl.id_nguoi_dang = tk.id_tai_khoan) AS so_tai_lieu
@@ -133,11 +133,76 @@ async function getAllUsersForAdmin() {
   return rows;
 }
 
+async function getAllRoles() {
+  const [rows] = await db.query(
+    `SELECT id_vai_tro, ma_vai_tro, ten_vai_tro, mo_ta
+     FROM TB_VAI_TRO
+     ORDER BY FIELD(ma_vai_tro, 'STUDENT', 'MODERATOR', 'ADMIN')`
+  );
+  return rows;
+}
+
 async function updateUserStatus(id_tai_khoan, trang_thai) {
   await db.query(
     `UPDATE TB_TAI_KHOAN SET trang_thai = ?, so_lan_sai = 0, khoa_den_luc = NULL WHERE id_tai_khoan = ?`,
     [trang_thai, id_tai_khoan]
   );
+}
+
+async function updateUserRole(id_tai_khoan, id_vai_tro) {
+  await db.query(
+    `UPDATE TB_TAI_KHOAN SET id_vai_tro = ? WHERE id_tai_khoan = ?`,
+    [Number(id_vai_tro), Number(id_tai_khoan)]
+  );
+}
+
+async function logSystemAction({ id_tai_khoan, ma_module, hanh_dong, doi_tuong_tac_dong, chi_tiet, ip }) {
+  try {
+    await db.query(
+      `INSERT INTO TB_NHAT_KY_HE_THONG (id_tai_khoan, ma_module, hanh_dong, doi_tuong_tac_dong, chi_tiet, dia_chi_ip)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        id_tai_khoan,
+        (ma_module || 'SYSTEM').slice(0, 20),
+        (hanh_dong || '').slice(0, 100),
+        doi_tuong_tac_dong ? String(doi_tuong_tac_dong).slice(0, 100) : null,
+        chi_tiet || null,
+        ip || '127.0.0.1'
+      ]
+    );
+  } catch (e) {
+    // Bỏ qua lỗi ghi nhật ký phụ trợ
+  }
+}
+
+async function getSystemLogs(limit = 40) {
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 40, 200));
+  const [rows] = await db.query(
+    `SELECT nk.*, COALESCE(hs.ho_ten, tk.email) AS ten_nguoi_thuc_hien, vt.ma_vai_tro
+     FROM TB_NHAT_KY_HE_THONG nk
+     JOIN TB_TAI_KHOAN tk ON nk.id_tai_khoan = tk.id_tai_khoan
+     JOIN TB_VAI_TRO vt ON tk.id_vai_tro = vt.id_vai_tro
+     LEFT JOIN TB_HO_SO_SINH_VIEN hs ON tk.id_tai_khoan = hs.id_tai_khoan
+     ORDER BY nk.thoi_gian DESC, nk.id_nhat_ky DESC
+     LIMIT ?`,
+    [safeLimit]
+  );
+  return rows;
+}
+
+async function getLoginLogs(limit = 40) {
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 40, 200));
+  const [rows] = await db.query(
+    `SELECT lg.*, COALESCE(hs.ho_ten, lg.email_thu_nghiem) AS ten_nguoi_dung, vt.ma_vai_tro
+     FROM TB_LOG_DANG_NHAP lg
+     LEFT JOIN TB_TAI_KHOAN tk ON lg.id_tai_khoan = tk.id_tai_khoan
+     LEFT JOIN TB_VAI_TRO vt ON tk.id_vai_tro = vt.id_vai_tro
+     LEFT JOIN TB_HO_SO_SINH_VIEN hs ON tk.id_tai_khoan = hs.id_tai_khoan
+     ORDER BY lg.thoi_gian_dang_nhap DESC, lg.id_log DESC
+     LIMIT ?`,
+    [safeLimit]
+  );
+  return rows;
 }
 
 async function logLoginAttempt({ id_tai_khoan, email, status, ip, userAgent }) {
@@ -160,6 +225,11 @@ module.exports = {
   recordFailedLogin,
   resetLoginFailures,
   getAllUsersForAdmin,
+  getAllRoles,
   updateUserStatus,
-  logLoginAttempt
+  updateUserRole,
+  logLoginAttempt,
+  logSystemAction,
+  getSystemLogs,
+  getLoginLogs
 };
